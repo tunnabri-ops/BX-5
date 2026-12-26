@@ -1,0 +1,4 @@
+node_modules/
+*.log
+.bx5-state.json
+.DS_Store
