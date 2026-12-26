@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BX-5 studio</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; margin: 0 auto; max-width: 920px; padding: 24px 16px; line-height: 1.5; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p.sub { margin: 0 0 20px; opacity: .75; }
+  label { display: block; font-weight: 600; margin: 16px 0 6px; }
+  textarea { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: 14px;
+             padding: 10px; border: 1px solid #8886; border-radius: 8px; background: transparent; color: inherit; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
+  .row label { margin-top: 12px; }
+  input[type="number"] { width: 90px; padding: 6px; border: 1px solid #8886; border-radius: 6px;
+                         background: transparent; color: inherit; }
+  button { padding: 8px 18px; border-radius: 8px; border: 1px solid #8886; cursor: pointer;
+           background: #2563eb; color: #fff; font-weight: 600; }
+  button.secondary { background: transparent; color: inherit; }
+  pre { background: #8881; border: 1px solid #8884; border-radius: 8px; padding: 12px;
+        overflow-x: auto; white-space: pre-wrap; word-break: break-word; min-height: 60px; }
+  .hint { font-size: 13px; opacity: .75; }
+</style>
+</head>
+<body>
+<h1>BX-5 studio</h1>
+<p class="sub">Run an AI-written JavaScript snippet in a box: no filesystem, network,
+environment or host objects — only <code>input</code>, <code>state</code>,
+<code>print(...)</code>, <code>output</code> and pure <code>tools.*</code> helpers.</p>
+
+<label for="code">Snippet</label>
+<textarea id="code" rows="9">const byRegion = tools.groupBy(input.sales, "region");
+print("regions:", Object.keys(byRegion).join(", "));
+output = Object.fromEntries(Object.entries(byRegion).map(([region, items]) => [
+  region,
+  { orders: items.length, total: tools.round(tools.sum(items.map((i) => i.amount))) },
+]));</textarea>
+
+<label for="input">Input (JSON)</label>
+<textarea id="input" rows="4">{"sales":[{"region":"north","amount":120.5},{"region":"south","amount":80},{"region":"north","amount":49.5}]}</textarea>
+
+<div class="row">
+  <div><label for="timeout">Timeout (ms)</label><input id="timeout" type="number" value="2000" min="50" max="10000"></div>
+  <div><label for="seed">Seed</label><input id="seed" type="number" value="42"></div>
+  <div><label><input id="strict" type="checkbox"> Strict (refuse high-severity audit findings)</label></div>
+  <button id="run">Run in the box</button>
+  <button id="audit" class="secondary">Audit only</button>
+</div>
+
+<label for="out">Result</label>
+<pre id="out">Nothing run yet.</pre>
+<p class="hint">State persists between runs in this page and is shown in the result.
+The box contains accidents and casual escapes; for genuinely hostile code use a
+container or VM — see <code>docs/security.md</code> in the repository.</p>
+
+<script>
+let state = {};
+const out = document.getElementById("out");
+
+async function call(path, extra) {
+  out.textContent = "Running…";
+  try {
+    const res = await fetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: document.getElementById("code").value, ...extra }),
+    });
+    const data = await res.json();
+    if (data.state) state = data.state;
+    out.textContent = JSON.stringify(data, null, 2);
+  } catch (error) {
+    out.textContent = "Request failed: " + error.message;
+  }
+}
+
+document.getElementById("run").addEventListener("click", () => {
+  let input = null;
+  try {
+    input = JSON.parse(document.getElementById("input").value || "null");
+  } catch {
+    out.textContent = "Input is not valid JSON.";
+    return;
+  }
+  call("/api/run", {
+    input,
+    state,
+    timeoutMs: Number(document.getElementById("timeout").value),
+    seed: Number(document.getElementById("seed").value),
+    strict: document.getElementById("strict").checked,
+  });
+});
+document.getElementById("audit").addEventListener("click", () => call("/api/audit", {}));
+</script>
+</body>
+</html>
